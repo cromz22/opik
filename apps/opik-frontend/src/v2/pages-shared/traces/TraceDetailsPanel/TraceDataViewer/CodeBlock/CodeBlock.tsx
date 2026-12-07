@@ -21,6 +21,7 @@ import CodeBlockBody from "./CodeBlockBody";
 type CodeBlockProps = {
   title: React.ReactNode;
   data: object;
+  colorTokens?: boolean;
   prettifyConfig?: PrettifyConfig;
   preserveKey?: string;
   search?: string;
@@ -39,6 +40,7 @@ type CodeBlockProps = {
 const CodeBlock: React.FC<CodeBlockProps> = ({
   title,
   data,
+  colorTokens,
   prettifyConfig,
   preserveKey,
   search,
@@ -141,6 +143,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
       </div>
       <div className={cn("pt-2", !isOpen && "hidden")}>
         <CodeBlockBody
+          tokenPayload={colorTokens && isOpen ? data : undefined}
           code={code}
           searchValue={effectiveSearch}
           quickFilter={quickFilter}

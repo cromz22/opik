@@ -1,0 +1,14 @@
+.cm-editor {
+  --token-ink: #0c1118;
+}
+
+.dark .cm-editor {
+  --token-ink: #f1f5f9;
+}
+
+/* A token mark may contain CodeMirror's own syntax spans. */
+.cm-editor [data-token-id],
+.cm-editor [data-token-id] span,
+.cm-editor .token-glyph {
+  color: var(--token-ink);
+}

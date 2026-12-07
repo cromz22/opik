@@ -1,5 +1,7 @@
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@/shared/CodeMirrorEditor/CodeMirrorEditor";
+import { loadTokenizer } from "@/shared/SyntaxHighlighter/tokenColors/tokenizer";
+import { tokenDecorations } from "@/shared/SyntaxHighlighter/tokenColors/decorations";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { LRLanguage } from "@codemirror/language";
@@ -27,6 +29,7 @@ import LinkifyText from "@/shared/LinkifyText/LinkifyText";
 
 type CodeBlockBodyProps = {
   code: CodeOutput;
+  tokenPayload?: object;
   searchValue?: string;
   quickFilter?: QuickFilterCodeConfig;
 };
@@ -35,6 +38,7 @@ const CodeBlockBody: React.FC<CodeBlockBodyProps> = ({
   code,
   searchValue,
   quickFilter,
+  tokenPayload,
 }) => {
   if (code.mode === MODE_TYPE.pretty) {
     return <MarkdownBody code={code} searchValue={searchValue} />;
@@ -44,6 +48,7 @@ const CodeBlockBody: React.FC<CodeBlockBodyProps> = ({
       code={code}
       searchValue={searchValue}
       quickFilter={quickFilter}
+      tokenPayload={tokenPayload}
     />
   );
 };
@@ -91,7 +96,35 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
   code,
   searchValue,
   quickFilter,
+  tokenPayload,
 }) => {
+  const [tokenizer, setTokenizer] =
+    useState<Awaited<ReturnType<typeof loadTokenizer>>>();
+  const [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    if (!tokenPayload) return;
+    let active = true;
+    setLoadError(false);
+    loadTokenizer()
+      .then((value) => {
+        if (active) setTokenizer(value);
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tokenPayload]);
+  const tokenView = useMemo(() => {
+    if (!tokenizer || !tokenPayload) return undefined;
+    return tokenDecorations(
+      tokenPayload,
+      code.message,
+      code.mode === MODE_TYPE.yaml,
+      tokenizer,
+    );
+  }, [tokenizer, tokenPayload, code.message, code.mode]);
   const viewRef = useRef<EditorView | null>(null);
   const theme = useCodemirrorTheme({ transparent: true });
   const searchPanelTheme = useSearchPanelTheme();
@@ -126,6 +159,13 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
 
   return (
     <div className="px-2">
+      {tokenPayload && (loadError || tokenView?.incomplete) && (
+        <p role="status" className="comet-body-xs">
+          {loadError
+            ? "Could not load the local tokenizer."
+            : "Some message text could not be aligned with its tokens."}
+        </p>
+      )}
       <CodeMirror
         theme={theme}
         value={code.message}
@@ -135,6 +175,7 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
           foldGutter: false,
         }}
         extensions={[
+          tokenView?.extension ?? [],
           EditorView.lineWrapping,
           EditorState.readOnly.of(true),
           EditorView.editable.of(false),

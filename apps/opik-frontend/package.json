@@ -120,6 +120,7 @@
     "stylelint-scss": "^6.4.1",
     "tailwind-merge": "^2.3.0",
     "tailwindcss-animate": "^1.0.7",
+    "tiktoken": "1.0.22",
     "uniqid": "^5.4.0",
     "unist-util-visit": "^5.0.0",
     "use-local-storage-state": "^19.3.1",
