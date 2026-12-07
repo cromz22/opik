@@ -102,7 +102,7 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
     useState<Awaited<ReturnType<typeof loadTokenizer>>>();
   const [loadError, setLoadError] = useState(false);
   useEffect(() => {
-    if (!tokenPayload) return;
+    if (tokenPayload === undefined) return;
     let active = true;
     setLoadError(false);
     loadTokenizer()
@@ -117,7 +117,7 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
     };
   }, [tokenPayload]);
   const tokenView = useMemo(() => {
-    if (!tokenizer || !tokenPayload) return undefined;
+    if (!tokenizer || tokenPayload === undefined) return undefined;
     return tokenDecorations(
       tokenPayload,
       code.message,
@@ -159,7 +159,7 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
 
   return (
     <div className="px-2">
-      {tokenPayload && (loadError || tokenView?.incomplete) && (
+      {tokenPayload !== undefined && (loadError || tokenView?.incomplete) && (
         <p role="status" className="comet-body-xs">
           {loadError
             ? "Could not load the local tokenizer."

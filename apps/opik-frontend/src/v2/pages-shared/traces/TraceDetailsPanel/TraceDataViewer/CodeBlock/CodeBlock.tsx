@@ -13,6 +13,8 @@ import {
   QuickFilterSection,
   useQuickAttributeFilter,
 } from "@/shared/filter-chips/QuickAttributeFilterContext";
+import { hasModelFields } from "@/shared/SyntaxHighlighter/tokenColors/fieldRanges";
+import { supportsInkling } from "@/shared/SyntaxHighlighter/tokenColors/tokenizer";
 import CodeBlockModeSelect from "./CodeBlockModeSelect";
 import CodeBlockSearch from "./CodeBlockSearch";
 import CodeBlockCopy from "./CodeBlockCopy";
@@ -21,7 +23,8 @@ import CodeBlockBody from "./CodeBlockBody";
 type CodeBlockProps = {
   title: React.ReactNode;
   data: object;
-  colorTokens?: boolean;
+  tokenModel?: string;
+  tokenPayload?: object;
   prettifyConfig?: PrettifyConfig;
   preserveKey?: string;
   search?: string;
@@ -40,7 +43,8 @@ type CodeBlockProps = {
 const CodeBlock: React.FC<CodeBlockProps> = ({
   title,
   data,
-  colorTokens,
+  tokenModel,
+  tokenPayload,
   prettifyConfig,
   preserveKey,
   search,
@@ -78,6 +82,16 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
     prettifyConfig,
     code.canBePrettified,
   );
+
+  const [colorTokens, setColorTokens] = useState(false);
+  const hasFields = useMemo(
+    () => tokenModel !== undefined && hasModelFields(tokenPayload),
+    [tokenPayload, tokenModel],
+  );
+  const structured =
+    code.mode === MODE_TYPE.yaml || code.mode === MODE_TYPE.json;
+  const supported = supportsInkling(tokenModel);
+  const showTokenControl = hasFields && structured;
 
   const effectiveSearch = localSearch || search;
 
@@ -127,6 +141,25 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
           </span>
         </button>
         <div className="relative flex shrink-0 items-center gap-2">
+          {showTokenControl && (
+            <label
+              className="comet-body-xs flex items-center gap-1"
+              title={
+                supported
+                  ? undefined
+                  : `Tokenizer unavailable for ${tokenModel || "this model"}.`
+              }
+            >
+              <input
+                type="checkbox"
+                aria-label={`Color tokens in ${prettifyConfig?.fieldType}`}
+                checked={colorTokens && supported}
+                disabled={!supported}
+                onChange={(event) => setColorTokens(event.target.checked)}
+              />
+              Color tokens
+            </label>
+          )}
           <CodeBlockModeSelect
             value={code.mode}
             options={options}
@@ -143,7 +176,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
       </div>
       <div className={cn("pt-2", !isOpen && "hidden")}>
         <CodeBlockBody
-          tokenPayload={colorTokens && isOpen ? data : undefined}
+          tokenPayload={
+            showTokenControl && supported && colorTokens && isOpen
+              ? tokenPayload
+              : undefined
+          }
           code={code}
           searchValue={effectiveSearch}
           quickFilter={quickFilter}
