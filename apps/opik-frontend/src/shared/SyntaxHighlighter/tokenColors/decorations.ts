@@ -2,7 +2,8 @@ import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { type Range, type Text, StateField } from "@codemirror/state";
 import type { Tiktoken } from "tiktoken/lite/init";
 import { tokenTooltip } from "./tokenTooltip";
-import { displayFields } from "./fieldRanges";
+import type { TokenSequence } from "./tokenSequence";
+import type { displayFields } from "./fieldRanges";
 
 import "./palette.css";
 
@@ -77,7 +78,7 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 function tokenEnds(text: string, tokenizer: Tiktoken) {
   const bytes = encoder.encode(text);
   let offset = 0;
-  const tokens = Array.from(tokenizer.encode(text, "all"), (id, index) => {
+  const tokens = Array.from(tokenizer.encode_ordinary(text), (id, index) => {
     const piece = tokenizer.decode_single_token_bytes(id);
     for (const byte of piece)
       if (bytes[offset++] !== byte) throw new Error("Token bytes differ");
@@ -91,21 +92,51 @@ function tokenEnds(text: string, tokenizer: Tiktoken) {
   return tokens;
 }
 
+function recordedTokenEnds(sequence: TokenSequence, tokenizer: Tiktoken) {
+  let bytes = 0;
+  let escaped = 0;
+  const sizes = new Map<number, number>();
+  return Array.from(sequence.ids, (id, index) => {
+    let size = sizes.get(id);
+    if (size === undefined) {
+      size = tokenizer.decode_single_token_bytes(id).length;
+      sizes.set(id, size);
+    }
+    bytes += size;
+    while (
+      escaped < sequence.escapedBytes.length &&
+      sequence.escapedBytes[escaped] < bytes
+    )
+      escaped++;
+    return {
+      id,
+      colorClass: palette[index % palette.length],
+      end: bytes + 3 * escaped,
+    };
+  });
+}
+
 export function tokenDecorations(
-  payload: object,
+  source: ReturnType<typeof displayFields> | TokenSequence,
   document: string,
-  yaml: boolean,
   tokenizer: Tiktoken,
 ) {
   const marks: Range<Decoration>[] = [];
   let incomplete = false;
-  for (const { text, offsets } of displayFields(payload, document, yaml)) {
-    if (!offsets) {
+  const sequence = Array.isArray(source) ? undefined : source;
+  const fields = Array.isArray(source)
+    ? source
+    : [{ text: source.message, offsets: undefined }];
+  for (const { text, offsets } of fields) {
+    if (offsets === null) {
       incomplete = true;
       continue;
     }
     try {
-      const tokens = tokenEnds(text, tokenizer);
+      const tokens = sequence
+        ? recordedTokenEnds(sequence, tokenizer)
+        : tokenEnds(text, tokenizer);
+      let editorPos = 0;
       let byte = 0;
       let token = 0;
       let run: { from: number; to: number; band: Band } | undefined;
@@ -122,10 +153,16 @@ export function tokenDecorations(
         run = undefined;
       };
       for (const { segment, index } of segmenter.segment(text)) {
-        const from = offsets[index].from;
-        const to = offsets[index + segment.length - 1].to;
+        const from = offsets ? offsets[index].from : editorPos;
+        const to = offsets
+          ? offsets[index + segment.length - 1].to
+          : from + (segment === "\r\n" ? 1 : segment.length);
+        editorPos = to;
         const first = token;
-        byte += encoder.encode(segment).length;
+        byte +=
+          segment.length === 1 && segment.charCodeAt(0) < 128
+            ? 1
+            : encoder.encode(segment).length;
         while (tokens[token].end < byte) token++;
         const bands = tokens.slice(first, token + 1);
         if (tokens[token].end === byte) token++;

@@ -10,6 +10,7 @@ import {
   findNext,
   findPrevious,
 } from "@codemirror/search";
+import { MODE_TYPE } from "../constants";
 import { CodeOutput } from "@/shared/SyntaxHighlighter/types";
 
 interface UseCodeMirrorSearchOptions {
@@ -66,12 +67,14 @@ export const useCodeMirrorSearch = (
     findPrevious(view);
   }, [view, trimmedSearchValue]);
 
+  const literal = codeOutput?.mode === MODE_TYPE.plain;
   const initSearch = useCallback(
     (view: EditorView, searchValue?: string | null) => {
       if (!searchValue?.trim()) return;
 
       const searchQuery = new SearchQuery({
         search: searchValue,
+        literal,
       });
 
       view.dispatch({
@@ -85,7 +88,7 @@ export const useCodeMirrorSearch = (
       });
       findNext(view);
     },
-    [],
+    [literal],
   );
 
   useEffect(() => {

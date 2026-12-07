@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef } from "react";
 import CodeMirror from "@/shared/CodeMirrorEditor/CodeMirrorEditor";
-import { loadTokenizer } from "@/shared/SyntaxHighlighter/tokenColors/tokenizer";
+import type { Tiktoken } from "tiktoken/lite/init";
 import { tokenDecorations } from "@/shared/SyntaxHighlighter/tokenColors/decorations";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
-import { LRLanguage } from "@codemirror/language";
+import { displayFields } from "@/shared/SyntaxHighlighter/tokenColors/fieldRanges";
 import { hyperLink } from "@uiw/codemirror-extensions-hyper-link";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
@@ -29,6 +29,7 @@ import LinkifyText from "@/shared/LinkifyText/LinkifyText";
 
 type CodeBlockBodyProps = {
   code: CodeOutput;
+  tokenizer?: Tiktoken;
   tokenPayload?: object;
   searchValue?: string;
   quickFilter?: QuickFilterCodeConfig;
@@ -39,6 +40,7 @@ const CodeBlockBody: React.FC<CodeBlockBodyProps> = ({
   searchValue,
   quickFilter,
   tokenPayload,
+  tokenizer,
 }) => {
   if (code.mode === MODE_TYPE.pretty) {
     return <MarkdownBody code={code} searchValue={searchValue} />;
@@ -49,6 +51,7 @@ const CodeBlockBody: React.FC<CodeBlockBodyProps> = ({
       searchValue={searchValue}
       quickFilter={quickFilter}
       tokenPayload={tokenPayload}
+      tokenizer={tokenizer}
     />
   );
 };
@@ -97,34 +100,23 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
   searchValue,
   quickFilter,
   tokenPayload,
+  tokenizer,
 }) => {
-  const [tokenizer, setTokenizer] =
-    useState<Awaited<ReturnType<typeof loadTokenizer>>>();
-  const [loadError, setLoadError] = useState(false);
-  useEffect(() => {
-    if (tokenPayload === undefined) return;
-    let active = true;
-    setLoadError(false);
-    loadTokenizer()
-      .then((value) => {
-        if (active) setTokenizer(value);
-      })
-      .catch(() => {
-        if (active) setLoadError(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [tokenPayload]);
+  const isPlain = code.mode === MODE_TYPE.plain;
+  const document = isPlain
+    ? code.message.replace(/\r\n?/g, "\n")
+    : code.message;
   const tokenView = useMemo(() => {
-    if (!tokenizer || tokenPayload === undefined) return undefined;
+    if (!tokenizer) return undefined;
+    if (code.sequence)
+      return tokenDecorations(code.sequence, document, tokenizer);
+    if (!tokenPayload || isPlain) return undefined;
     return tokenDecorations(
-      tokenPayload,
-      code.message,
-      code.mode === MODE_TYPE.yaml,
+      displayFields(tokenPayload, document, code.mode === MODE_TYPE.yaml),
+      document,
       tokenizer,
     );
-  }, [tokenizer, tokenPayload, code.message, code.mode]);
+  }, [tokenizer, tokenPayload, document, code.mode, isPlain, code.sequence]);
   const viewRef = useRef<EditorView | null>(null);
   const theme = useCodemirrorTheme({ transparent: true });
   const searchPanelTheme = useSearchPanelTheme();
@@ -159,16 +151,14 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
 
   return (
     <div className="px-2">
-      {tokenPayload !== undefined && (loadError || tokenView?.incomplete) && (
+      {tokenView?.incomplete && (
         <p role="status" className="comet-body-xs">
-          {loadError
-            ? "Could not load the local tokenizer."
-            : "Some message text could not be aligned with its tokens."}
+          Some message text could not be aligned with its tokens.
         </p>
       )}
       <CodeMirror
         theme={theme}
-        value={code.message}
+        value={document}
         basicSetup={{
           searchKeymap: false,
           lineNumbers: false,
@@ -182,10 +172,8 @@ const CodeMirrorBody: React.FC<CodeBlockBodyProps> = ({
           EditorView.contentAttributes.of({ tabindex: "0" }),
           searchPanelTheme,
           searchExtension,
-          hyperLink,
-          base64Extension,
-          foldingExtension,
-          EXTENSION_MAP[code.mode] as LRLanguage,
+          ...(isPlain ? [] : [hyperLink, base64Extension, foldingExtension]),
+          EXTENSION_MAP[code.mode] ?? [],
           quickFilterExtension,
         ]}
         maxHeight="700px"

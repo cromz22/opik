@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -14,7 +14,11 @@ import {
   useQuickAttributeFilter,
 } from "@/shared/filter-chips/QuickAttributeFilterContext";
 import { hasModelFields } from "@/shared/SyntaxHighlighter/tokenColors/fieldRanges";
-import { supportsInkling } from "@/shared/SyntaxHighlighter/tokenColors/tokenizer";
+import { modelSequence } from "@/shared/SyntaxHighlighter/tokenColors/tokenSequence";
+import {
+  loadTokenizer,
+  supportsInkling,
+} from "@/shared/SyntaxHighlighter/tokenColors/tokenizer";
 import CodeBlockModeSelect from "./CodeBlockModeSelect";
 import CodeBlockSearch from "./CodeBlockSearch";
 import CodeBlockCopy from "./CodeBlockCopy";
@@ -24,6 +28,7 @@ type CodeBlockProps = {
   title: React.ReactNode;
   data: object;
   tokenModel?: string;
+  spanMetadata?: object;
   tokenPayload?: object;
   prettifyConfig?: PrettifyConfig;
   preserveKey?: string;
@@ -44,6 +49,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
   title,
   data,
   tokenModel,
+  spanMetadata,
   tokenPayload,
   prettifyConfig,
   preserveKey,
@@ -73,14 +79,22 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
     };
   }, [api, quickFilterSection]);
 
+  const allowPlain = tokenModel !== undefined;
   const { mode, setMode } = useSyntaxHighlighterMode(
     prettifyConfig,
     preserveKey,
+    allowPlain,
   );
-  const code = useSyntaxHighlighterCode(data, mode, prettifyConfig);
+  const savedCode = useSyntaxHighlighterCode(
+    data,
+    mode,
+    prettifyConfig,
+    tokenPayload,
+  );
   const options = useSyntaxHighlighterOptions(
     prettifyConfig,
-    code.canBePrettified,
+    savedCode.canBePrettified,
+    allowPlain,
   );
 
   const [colorTokens, setColorTokens] = useState(false);
@@ -88,10 +102,67 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
     () => tokenModel !== undefined && hasModelFields(tokenPayload),
     [tokenPayload, tokenModel],
   );
-  const structured =
-    code.mode === MODE_TYPE.yaml || code.mode === MODE_TYPE.json;
   const supported = supportsInkling(tokenModel);
-  const showTokenControl = hasFields && structured;
+  const isPlain = savedCode.mode === MODE_TYPE.plain;
+  const needTokenizer =
+    supported &&
+    isOpen &&
+    (isPlain ||
+      (colorTokens && hasFields && savedCode.mode !== MODE_TYPE.pretty));
+  const [tokenizer, setTokenizer] =
+    useState<Awaited<ReturnType<typeof loadTokenizer>>>();
+  const [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    if (!needTokenizer || tokenizer) return;
+    let active = true;
+    setLoadError(false);
+    loadTokenizer()
+      .then((value) => {
+        if (active) setTokenizer(value);
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [needTokenizer, tokenizer]);
+
+  const fieldType = prettifyConfig?.fieldType;
+  const rendering = useMemo(() => {
+    if (!isPlain || !fieldType) return;
+    if (!supported)
+      return {
+        note: "Showing saved content. Tokenizer unavailable for this model.",
+      };
+    if (!tokenizer)
+      return {
+        note: loadError
+          ? "Could not load the local tokenizer. Showing saved content."
+          : "Loading token sequence…",
+      };
+    return modelSequence(spanMetadata, tokenPayload, fieldType, tokenizer);
+  }, [
+    isPlain,
+    supported,
+    tokenizer,
+    loadError,
+    spanMetadata,
+    tokenPayload,
+    fieldType,
+  ]);
+  const loadingSequence = isPlain && supported && !tokenizer && !loadError;
+  const sequence = rendering?.sequence;
+  const code = useMemo(
+    () =>
+      sequence
+        ? { ...savedCode, message: sequence.message, sequence }
+        : savedCode,
+    [savedCode, sequence],
+  );
+  const showTokenControl = isPlain
+    ? Boolean(sequence)
+    : hasFields && code.mode !== MODE_TYPE.pretty;
 
   const effectiveSearch = localSearch || search;
 
@@ -171,20 +242,28 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
               onSearch={setLocalSearch}
             />
           )}
-          <CodeBlockCopy text={code.message} />
+          {!loadingSequence && <CodeBlockCopy text={code.message} />}
         </div>
       </div>
       <div className={cn("pt-2", !isOpen && "hidden")}>
-        <CodeBlockBody
-          tokenPayload={
-            showTokenControl && supported && colorTokens && isOpen
-              ? tokenPayload
-              : undefined
-          }
-          code={code}
-          searchValue={effectiveSearch}
-          quickFilter={quickFilter}
-        />
+        {(rendering?.note || (!isPlain && needTokenizer && loadError)) && (
+          <p role="status" className="comet-body-xs px-2">
+            {rendering?.note || "Could not load the local tokenizer."}
+          </p>
+        )}
+        {!loadingSequence && (
+          <CodeBlockBody
+            tokenizer={
+              showTokenControl && supported && colorTokens && isOpen
+                ? tokenizer
+                : undefined
+            }
+            tokenPayload={tokenPayload}
+            code={code}
+            searchValue={effectiveSearch}
+            quickFilter={quickFilter}
+          />
+        )}
       </div>
     </div>
   );

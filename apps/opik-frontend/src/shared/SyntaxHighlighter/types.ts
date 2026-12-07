@@ -1,5 +1,6 @@
 import type { Node } from "unist";
 import { MODE_TYPE } from "@/shared/SyntaxHighlighter/constants";
+import type { TokenSequence } from "./tokenColors/tokenSequence";
 
 export type PrettifyConfig = {
   fieldType: "input" | "output";
@@ -7,6 +8,7 @@ export type PrettifyConfig = {
 
 export type CodeOutput = {
   message: string;
+  sequence?: TokenSequence;
   mode: MODE_TYPE;
   prettified: boolean;
   canBePrettified: boolean;

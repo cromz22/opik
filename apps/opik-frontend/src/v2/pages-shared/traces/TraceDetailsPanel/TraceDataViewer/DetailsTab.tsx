@@ -39,6 +39,7 @@ const DetailsTab: React.FunctionComponent<DetailsTabProps> = ({
           <CodeBlock
             title="Input"
             tokenModel={tokenModel}
+            spanMetadata={data.metadata}
             tokenPayload={data.input}
             data={transformedInput}
             prettifyConfig={{ fieldType: "input" }}
@@ -56,6 +57,7 @@ const DetailsTab: React.FunctionComponent<DetailsTabProps> = ({
           <CodeBlock
             title="Output"
             tokenModel={tokenModel}
+            spanMetadata={data.metadata}
             tokenPayload={data.output}
             data={transformedOutput}
             prettifyConfig={{ fieldType: "output" }}

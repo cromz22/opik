@@ -1,4 +1,5 @@
 import { Document, isScalar, Scalar, visit } from "yaml";
+import { plainModelContent } from "./tokenColors/modelContent";
 import { prettifyMessage } from "@/lib/traces";
 import {
   MODE_TYPE,
@@ -99,6 +100,7 @@ export const generateSyntaxHighlighterCode = (
   data: object,
   mode: MODE_TYPE,
   prettifyConfig?: PrettifyConfig,
+  modelPayload?: object,
 ): CodeOutput => {
   const response = prettifyConfig
     ? prettifyMessage(data, {
@@ -112,6 +114,14 @@ export const generateSyntaxHighlighterCode = (
   const canBePrettified = response.prettified;
 
   switch (mode) {
+    case MODE_TYPE.plain: {
+      return {
+        message: plainModelContent(modelPayload),
+        mode,
+        prettified: false,
+        canBePrettified,
+      };
+    }
     case MODE_TYPE.yaml:
       return {
         message: toYaml(data),
@@ -148,6 +158,7 @@ export const generateSyntaxHighlighterCode = (
 export const generateSelectOptions = (
   prettifyConfig?: PrettifyConfig,
   canBePrettified: boolean = false,
+  allowPlain = false,
 ) => {
   if (prettifyConfig) {
     return [
@@ -160,6 +171,7 @@ export const generateSelectOptions = (
         }),
       },
       ...DEFAULT_OPTIONS,
+      ...(allowPlain ? [{ value: MODE_TYPE.plain, label: "Plain text" }] : []),
     ];
   }
 

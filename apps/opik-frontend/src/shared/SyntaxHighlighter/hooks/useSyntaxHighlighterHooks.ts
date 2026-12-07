@@ -13,6 +13,7 @@ import {
 export const useSyntaxHighlighterMode = (
   prettifyConfig?: PrettifyConfig,
   preserveKey?: string,
+  allowPlain = false,
 ) => {
   const defaultMode = prettifyConfig ? MODE_TYPE.pretty : MODE_TYPE.yaml;
   const [localMode, setLocalMode] = useState(defaultMode);
@@ -32,27 +33,33 @@ export const useSyntaxHighlighterMode = (
     [localMode, preserveKey, preservedMode, setPreservedMode],
   );
 
-  return { mode, setMode };
+  return {
+    mode: mode === MODE_TYPE.plain && !allowPlain ? defaultMode : mode,
+    setMode,
+  };
 };
 
 export const useSyntaxHighlighterCode = (
   data: object,
   mode: MODE_TYPE,
   prettifyConfig?: PrettifyConfig,
+  modelPayload?: object,
 ): CodeOutput => {
   return useMemo(
-    () => generateSyntaxHighlighterCode(data, mode, prettifyConfig),
-    [mode, data, prettifyConfig],
+    () =>
+      generateSyntaxHighlighterCode(data, mode, prettifyConfig, modelPayload),
+    [mode, data, prettifyConfig, modelPayload],
   );
 };
 
 export const useSyntaxHighlighterOptions = (
   prettifyConfig?: PrettifyConfig,
   canBePrettified: boolean = false,
+  allowPlain = false,
 ) => {
   return useMemo(
-    () => generateSelectOptions(prettifyConfig, canBePrettified),
-    [prettifyConfig, canBePrettified],
+    () => generateSelectOptions(prettifyConfig, canBePrettified, allowPlain),
+    [prettifyConfig, canBePrettified, allowPlain],
   );
 };
 

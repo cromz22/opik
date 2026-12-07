@@ -5,6 +5,7 @@ import { yamlLanguage } from "@codemirror/lang-yaml";
 export enum MODE_TYPE {
   yaml = "yaml",
   json = "json",
+  plain = "plain",
   pretty = "pretty",
 }
 
@@ -17,6 +18,7 @@ export const EXTENSION_MAP: { [key in MODE_TYPE]: LRLanguage | null } = {
   [MODE_TYPE.yaml]: yamlLanguage,
   [MODE_TYPE.json]: jsonLanguage,
   [MODE_TYPE.pretty]: null,
+  [MODE_TYPE.plain]: null,
 };
 
 export const UNUSED_SYNTAX_HIGHLIGHTER_KEY =
