@@ -4,9 +4,11 @@ import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
 export const tokenTooltip = ViewPlugin.fromClass(
   class {
     readonly label: HTMLDivElement;
+    activePosition?: string;
+    fragments: HTMLElement[] = [];
     x = 0;
     y = 0;
-    constructor(view: EditorView) {
+    constructor(readonly view: EditorView) {
       this.label = view.dom.ownerDocument.createElement("div");
       this.label.setAttribute("role", "tooltip");
       this.label.className =
@@ -16,11 +18,27 @@ export const tokenTooltip = ViewPlugin.fromClass(
     show(element: EventTarget | null, view: EditorView) {
       const target =
         element instanceof Element
-          ? element.closest<HTMLElement>("[data-token-id]")
+          ? element.closest<HTMLElement>("[data-token-position]")
           : null;
       if (!target || !view.contentDOM.contains(target)) {
         this.hide();
         return;
+      }
+      const position = target.dataset.tokenPosition;
+      if (
+        position !== this.activePosition ||
+        !this.fragments.includes(target)
+      ) {
+        this.clearHighlight();
+        this.activePosition = position;
+        this.fragments = Array.from(
+          view.contentDOM.querySelectorAll<HTMLElement>(
+            `[data-token-position="${position}"]`,
+          ),
+        );
+        for (const fragment of this.fragments)
+          fragment.classList.add("token-hovered");
+        view.contentDOM.classList.add("token-hover-active");
       }
       this.label.textContent = "Token " + target.dataset.tokenId;
       const doc = view.dom.ownerDocument;
@@ -36,7 +54,16 @@ export const tokenTooltip = ViewPlugin.fromClass(
       this.label.style.top = (top >= gap ? top : this.y + gap) + "px";
     }
 
+    clearHighlight() {
+      if (this.activePosition === undefined) return;
+      for (const fragment of this.fragments)
+        fragment.classList.remove("token-hovered");
+      this.fragments = [];
+      this.activePosition = undefined;
+      this.view.contentDOM.classList.remove("token-hover-active");
+    }
     hide() {
+      this.clearHighlight();
       this.label.remove();
     }
     update(update: ViewUpdate) {

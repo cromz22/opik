@@ -12,3 +12,7 @@
 .cm-editor .token-glyph {
   color: var(--token-ink);
 }
+
+.cm-editor .token-hover-active [data-token-position]:not(.token-hovered) {
+  background-color: transparent;
+}

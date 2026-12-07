@@ -29,7 +29,7 @@ const palette = [
   "bg-pink-200 dark:bg-pink-800",
   "bg-teal-200 dark:bg-teal-800",
 ];
-type Band = { id: number; colorClass: string };
+type Band = { id: number; position: number; colorClass: string };
 
 const tokenCursor = EditorView.baseTheme({
   "[data-token-id]": { cursor: "default" },
@@ -58,6 +58,7 @@ class TokenWidget extends WidgetType {
       part.style.flex = "1";
       part.className = band.colorClass;
       part.dataset.tokenId = String(band.id);
+      part.dataset.tokenPosition = String(band.position);
     }
     if (this.text) {
       const glyph = box.appendChild(document.createElement("span"));
@@ -75,14 +76,19 @@ class TokenWidget extends WidgetType {
 const encoder = new TextEncoder();
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-function tokenEnds(text: string, tokenizer: Tiktoken) {
+function tokenEnds(text: string, tokenizer: Tiktoken, start: number) {
   const bytes = encoder.encode(text);
   let offset = 0;
   const tokens = Array.from(tokenizer.encode_ordinary(text), (id, index) => {
     const piece = tokenizer.decode_single_token_bytes(id);
     for (const byte of piece)
       if (bytes[offset++] !== byte) throw new Error("Token bytes differ");
-    return { id, colorClass: palette[index % palette.length], end: offset };
+    return {
+      id,
+      position: start + index,
+      colorClass: palette[index % palette.length],
+      end: offset,
+    };
   });
   if (
     offset !== bytes.length ||
@@ -110,6 +116,7 @@ function recordedTokenEnds(sequence: TokenSequence, tokenizer: Tiktoken) {
       escaped++;
     return {
       id,
+      position: index,
       colorClass: palette[index % palette.length],
       end: bytes + 3 * escaped,
     };
@@ -123,6 +130,7 @@ export function tokenDecorations(
 ) {
   const marks: Range<Decoration>[] = [];
   let incomplete = false;
+  let nextPosition = 0;
   const sequence = Array.isArray(source) ? undefined : source;
   const fields = Array.isArray(source)
     ? source
@@ -135,7 +143,8 @@ export function tokenDecorations(
     try {
       const tokens = sequence
         ? recordedTokenEnds(sequence, tokenizer)
-        : tokenEnds(text, tokenizer);
+        : tokenEnds(text, tokenizer, nextPosition);
+      nextPosition += tokens.length;
       let editorPos = 0;
       let byte = 0;
       let token = 0;
@@ -147,6 +156,7 @@ export function tokenDecorations(
             attributes: {
               class: run.band.colorClass,
               "data-token-id": String(run.band.id),
+              "data-token-position": String(run.band.position),
             },
           }).range(run.from, run.to),
         );

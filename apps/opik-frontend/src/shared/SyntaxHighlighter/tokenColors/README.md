@@ -12,7 +12,7 @@ YAML and JSON tokenize saved message fields on demand in the browser.
 - `tokenSequence.ts` decodes captured sequences, escapes incomplete UTF-8 bytes, and reconstructs known message blocks for older inputs.
 - `decorations.ts` applies the 19-color cycle, newline markers, and hover targets in CodeMirror.
 - `palette.css` sets the token text color for each theme.
-- `tokenTooltip.ts` displays the token ID under the pointer.
+- `tokenTooltip.ts` highlights the hovered token occurrence and displays its ID.
 - `decorations.test.ts` checks token mark synchronization when the displayed model call changes.
 - `fieldRanges.test.ts` checks these positions against the viewer’s serializers.
 - `plainText.test.ts` checks literal saved content and the order of messages and tool arguments.
